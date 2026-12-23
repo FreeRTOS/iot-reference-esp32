@@ -577,24 +577,22 @@ static bool convertSignatureToDER( AfrOtaJobDocumentFields_t * jobFields )
 
 /*-----------------------------------------------------------*/
 
-static int16_t handleMqttStreamsBlockArrived( uint8_t * data,
-                                              size_t dataLength )
+static void handleMqttStreamsBlockArrived( uint8_t * data,
+                                           size_t dataLength )
 {
-    int16_t writeblockRes = -1;
+    int16_t written = otaPal_WriteBlock( &jobFields, totalBytesReceived, data, dataLength );
 
-    ESP_LOGI( TAG, "Downloaded block %lu of %lu. \n", currentBlockOffset, ( currentBlockOffset + numOfBlocksRemaining ) );
-
-    writeblockRes = otaPal_WriteBlock( &jobFields,
-                                       totalBytesReceived,
-                                       data,
-                                       dataLength );
-
-    if( writeblockRes > 0 )
+    if( ( written > 0 ) && ( ( size_t ) written == dataLength ) )
     {
-        totalBytesReceived += writeblockRes;
+        totalBytesReceived += dataLength;
+        currentBlockOffset++;
+        numOfBlocksRemaining--;
+        ESP_LOGI( TAG, "Downloaded block %lu of %lu. \n", currentBlockOffset, ( currentBlockOffset + numOfBlocksRemaining ) );
     }
-
-    return writeblockRes;
+    else
+    {
+        ESP_LOGE( TAG, "Failed to write a complete OTA block." );
+    }
 }
 
 /*-----------------------------------------------------------*/
@@ -1037,9 +1035,10 @@ static void processOTAEvents( void )
         case OtaAgentEventReceivedFileBlock:
             ESP_LOGI( TAG, "Received File Block event Received.\n" );
 
-            if( otaAgentState == OtaAgentStateSuspended )
+            if( ( otaAgentState == OtaAgentStateSuspended ) || ( numOfBlocksRemaining == 0U ) ||
+                ( totalBytesReceived >= jobFields.fileSize ) )
             {
-                ESP_LOGI( TAG, "OTA-Agent is in Suspend State. Dropping File Block. \n" );
+                ESP_LOGI( TAG, "No active OTA block request. Dropping file block. \n" );
                 freeOtaDataEventBuffer( recvEvent.dataEvent );
             }
             else
@@ -1047,11 +1046,15 @@ static void processOTAEvents( void )
                 static uint8_t decodedData[ mqttFileDownloader_CONFIG_BLOCK_SIZE ];
                 size_t decodedDataLength = 0;
                 MQTTFileDownloaderStatus_t xReturnStatus;
-                int16_t result = -1;
                 int32_t fileId;
                 int32_t blockId;
                 int32_t blockSize;
-                static int32_t lastReceivedblockId = -1;
+                size_t expectedLength = jobFields.fileSize - totalBytesReceived;
+
+                if( expectedLength > sizeof( decodedData ) )
+                {
+                    expectedLength = sizeof( decodedData );
+                }
 
                 /*
                  * MQTT streams Library:
@@ -1066,36 +1069,17 @@ static void processOTAEvents( void )
                                                                          decodedData,
                                                                          &decodedDataLength );
 
-                if( xReturnStatus != MQTTFileDownloaderSuccess )
+                /* Advance only after writing the requested block in full. */
+                if( ( xReturnStatus == MQTTFileDownloaderSuccess ) &&
+                    ( fileId >= 0 ) && ( ( uint32_t ) fileId == jobFields.fileId ) &&
+                    ( blockId >= 0 ) && ( ( uint32_t ) blockId == currentBlockOffset ) &&
+                    ( blockSize > 0 ) && ( ( size_t ) blockSize == expectedLength ) &&
+                    ( decodedDataLength == expectedLength ) )
                 {
-                    /* There was some failure in trying to decode the block. */
-                }
-                else if( fileId != jobFields.fileId )
-                {
-                    /* Error - the file ID doesn't match with the one we received in the job document. */
-                }
-                else if( blockSize > mqttFileDownloader_CONFIG_BLOCK_SIZE )
-                {
-                    /* Error - the block size doesn't match with what we requested. It can be smaller as
-                     * the last block may or may not be of exact size. */
-                }
-                else if( blockId <= lastReceivedblockId )
-                {
-                    /* Ignore this block. */
-                }
-                else
-                {
-                    result = handleMqttStreamsBlockArrived( decodedData, decodedDataLength );
-                    lastReceivedblockId = blockId;
+                    handleMqttStreamsBlockArrived( decodedData, decodedDataLength );
                 }
 
                 freeOtaDataEventBuffer( recvEvent.dataEvent );
-
-                if( result > 0 )
-                {
-                    numOfBlocksRemaining--;
-                    currentBlockOffset++;
-                }
 
                 if( ( numOfBlocksRemaining % 10 ) == 0 )
                 {

@@ -29,7 +29,7 @@
 
 
 #ifdef __cplusplus
-extern "C" {
+    extern "C" {
 #endif
 
 
@@ -341,5 +341,5 @@ bool qrcodegen_getModule( const uint8_t qrcode[],
 
 
 #ifdef __cplusplus
-}
+    }
 #endif
