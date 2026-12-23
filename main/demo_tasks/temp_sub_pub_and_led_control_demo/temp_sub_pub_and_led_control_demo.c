@@ -524,8 +524,8 @@ static void prvTempSubPubAndLEDControlTask( void * pvParameters )
                   " \"taskName\": \"%s\","       \
                   " \"temperatureValue\": %f,"   \
                   " \"iteration\": %" PRIu32 ""  \
-                                             "}" \
-                                             "}" \
+                  "}" \
+                  "}" \
                   ,
                   pcTaskName,
                   temperatureValue,

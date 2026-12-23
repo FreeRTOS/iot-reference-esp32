@@ -203,7 +203,6 @@ static BaseType_t prvInitializeNetworkContext( void )
     }
 
     #if CONFIG_ESP_SECURE_CERT_DS_PERIPHERAL
-
         /* If the digital signature peripheral is being used, get the digital
          * signature peripheral context from esp_secure_crt_mgr and put into
          * network context. */

@@ -16,7 +16,7 @@
 #include <esp_err.h>
 
 #ifdef __cplusplus
-extern "C" {
+    extern "C" {
 #endif
 
 /**
@@ -36,5 +36,5 @@ extern "C" {
 esp_err_t qrcode_display( const char * text );
 
 #ifdef __cplusplus
-}
+    }
 #endif
