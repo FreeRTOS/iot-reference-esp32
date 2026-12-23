@@ -732,7 +732,7 @@ static OtaPalJobDocProcessingResult_t receivedJobDocumentHandler( OtaJobEventDat
                 {
                     xResult = OtaPalJobDocFileCreated;
                 }
-                else
+                else if( palStatus == OtaPalNewImageBooted )
                 {
                     xResult = OtaPalNewImageBooted;
                 }
