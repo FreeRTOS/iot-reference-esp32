@@ -820,29 +820,81 @@ static OtaDataEvent_t * getOtaDataEventBuffer( void )
 
 /*-----------------------------------------------------------*/
 
+static void queueFileBlock( const void * payload,
+                            size_t length )
+{
+    OtaEventMsg_t nextEvent = { 0 };
+    OtaDataEvent_t * dataBuf;
+
+    if( ( payload == NULL ) || ( length == 0U ) || ( length > sizeof( dataBuffers[ 0 ].data ) ) )
+    {
+        ESP_LOGE( TAG, "Invalid OTA file block payload." );
+        return;
+    }
+
+    dataBuf = getOtaDataEventBuffer();
+
+    if( dataBuf == NULL )
+    {
+        ESP_LOGI( TAG, "No free OTA buffer available" );
+        return;
+    }
+
+    memcpy( dataBuf->data, payload, length );
+    dataBuf->dataLength = length;
+    nextEvent.dataEvent = dataBuf;
+    nextEvent.eventId = OtaAgentEventReceivedFileBlock;
+
+    if( OtaSendEvent_FreeRTOS( &nextEvent ) != OtaOsSuccess )
+    {
+        freeOtaDataEventBuffer( dataBuf );
+        ESP_LOGI( TAG, "Failed to send message to OTA task." );
+    }
+}
+
+/*-----------------------------------------------------------*/
+
+static void queueJobDocument( const void * payload,
+                              size_t length )
+{
+    OtaEventMsg_t nextEvent = { 0 };
+
+    if( ( payload == NULL ) || ( length == 0U ) || ( length > sizeof( jobDocBuffer.jobData ) ) )
+    {
+        ESP_LOGE( TAG, "Invalid OTA job payload." );
+        return;
+    }
+
+    memcpy( jobDocBuffer.jobData, payload, length );
+    jobDocBuffer.jobDataLength = length;
+    nextEvent.jobEvent = &jobDocBuffer;
+    nextEvent.eventId = OtaAgentEventReceivedJobDocument;
+
+    if( OtaSendEvent_FreeRTOS( &nextEvent ) != OtaOsSuccess )
+    {
+        ESP_LOGI( TAG, "Failed to send message to OTA task." );
+    }
+}
+
+/*-----------------------------------------------------------*/
+
 /* Implemented for use by the MQTT library */
 bool otaDemo_handleIncomingMQTTMessage( char * topic,
                                         size_t topicLength,
                                         uint8_t * message,
                                         size_t messageLength )
 {
-    OtaEventMsg_t nextEvent = { 0 };
-
     /*
      * MQTT streams Library:
      * Checks if the incoming message contains the requested data block. It is performed by
      * comparing the incoming MQTT message topic with MQTT streams topics.
      */
-    bool handled = mqttDownloader_isDataBlockReceived( &mqttFileDownloaderContext, topic, topicLength );
+    bool handled = ( mqttDownloader_isDataBlockReceived( &mqttFileDownloaderContext, topic, topicLength ) ==
+                     MQTTFileDownloaderSuccess );
 
     if( handled )
     {
-        nextEvent.eventId = OtaAgentEventReceivedFileBlock;
-        OtaDataEvent_t * dataBuf = getOtaDataEventBuffer();
-        memcpy( dataBuf->data, message, messageLength );
-        nextEvent.dataEvent = dataBuf;
-        dataBuf->dataLength = messageLength;
-        OtaSendEvent_FreeRTOS( &nextEvent );
+        queueFileBlock( message, messageLength );
     }
     else
     {
@@ -857,11 +909,7 @@ bool otaDemo_handleIncomingMQTTMessage( char * topic,
 
         if( handled )
         {
-            memcpy( jobDocBuffer.jobData, message, messageLength );
-            nextEvent.jobEvent = &jobDocBuffer;
-            jobDocBuffer.jobDataLength = messageLength;
-            nextEvent.eventId = OtaAgentEventReceivedJobDocument;
-            OtaSendEvent_FreeRTOS( &nextEvent );
+            queueJobDocument( message, messageLength );
         }
     }
 
@@ -1377,7 +1425,6 @@ bool vOTAProcessMessage( void * pvIncomingPublishCallbackContext,
 {
     bool isMatch = false;
     MQTTFileDownloaderStatus_t handled;
-    OtaEventMsg_t nextEvent = { 0 };
 
     /*
      * MQTT streams Library:
@@ -1390,28 +1437,8 @@ bool vOTAProcessMessage( void * pvIncomingPublishCallbackContext,
 
     if( handled == MQTTFileDownloaderSuccess )
     {
-        OtaDataEvent_t * dataBuf = getOtaDataEventBuffer();
-
-        if( dataBuf != NULL )
-        {
-            memcpy( dataBuf->data, pxPublishInfo->pPayload, pxPublishInfo->payloadLength );
-            nextEvent.dataEvent = dataBuf;
-            nextEvent.eventId = OtaAgentEventReceivedFileBlock;
-
-            dataBuf->dataLength = pxPublishInfo->payloadLength;
-
-            if( OtaSendEvent_FreeRTOS( &nextEvent ) != OtaOsSuccess )
-            {
-                freeOtaDataEventBuffer( dataBuf );
-                ESP_LOGI( TAG, "Failed to send message to OTA task." );
-            }
-
-            isMatch = true;
-        }
-        else
-        {
-            ESP_LOGI( TAG, "No free OTA buffer available" );
-        }
+        queueFileBlock( pxPublishInfo->pPayload, pxPublishInfo->payloadLength );
+        isMatch = true;
     }
 
     if( isMatch == false )
@@ -1427,16 +1454,7 @@ bool vOTAProcessMessage( void * pvIncomingPublishCallbackContext,
 
         if( isMatch )
         {
-            memcpy( jobDocBuffer.jobData, pxPublishInfo->pPayload, pxPublishInfo->payloadLength );
-            nextEvent.jobEvent = &jobDocBuffer;
-            nextEvent.eventId = OtaAgentEventReceivedJobDocument;
-
-            jobDocBuffer.jobDataLength = pxPublishInfo->payloadLength;
-
-            if( OtaSendEvent_FreeRTOS( &nextEvent ) != OtaOsSuccess )
-            {
-                ESP_LOGI( TAG, "Failed to send message to OTA task." );
-            }
+            queueJobDocument( pxPublishInfo->pPayload, pxPublishInfo->payloadLength );
         }
     }
 
@@ -1450,16 +1468,7 @@ bool vOTAProcessMessage( void * pvIncomingPublishCallbackContext,
 
         if( isMatch == true )
         {
-            memcpy( jobDocBuffer.jobData, pxPublishInfo->pPayload, pxPublishInfo->payloadLength );
-            nextEvent.jobEvent = &jobDocBuffer;
-            nextEvent.eventId = OtaAgentEventReceivedJobDocument;
-
-            jobDocBuffer.jobDataLength = pxPublishInfo->payloadLength;
-
-            if( OtaSendEvent_FreeRTOS( &nextEvent ) != OtaOsSuccess )
-            {
-                ESP_LOGI( TAG, "Failed to send message to OTA task." );
-            }
+            queueJobDocument( pxPublishInfo->pPayload, pxPublishInfo->payloadLength );
         }
     }
 
