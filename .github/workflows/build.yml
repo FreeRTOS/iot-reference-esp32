@@ -54,4 +54,5 @@ jobs:
           esp_idf_version: ${{ matrix.esp_idf_version }}
           target: ${{ matrix.esp_target }}
           path: './'
-          command: python -m pip install --upgrade idf-component-manager && idf.py build
+          # Component Manager 3 dropped support for ESP-IDF 5.x.
+          command: python -m pip install --upgrade "idf-component-manager<3" && idf.py build
