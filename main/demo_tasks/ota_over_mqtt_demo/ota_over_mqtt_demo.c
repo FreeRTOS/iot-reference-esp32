@@ -226,7 +226,7 @@ static uint32_t numOfBlocksRemaining = 0;
 static uint32_t currentBlockOffset = 0;
 static uint8_t currentFileId = 0;
 static uint32_t totalBytesReceived = 0;
-char globalJobId[ MAX_JOB_ID_LENGTH ] = { 0 };
+char globalJobId[ MAX_JOB_ID_LENGTH + 1U ] = { 0 };
 
 static OtaDataEvent_t dataBuffers[ otademoconfigMAX_NUM_OTA_DATA_BUFFERS ] = { 0 };
 static OtaJobEventData_t jobDocBuffer = { 0 };
@@ -649,7 +649,7 @@ static bool jobDocumentParser( char * message,
 {
     const char * jobDoc;
     size_t jobDocLength = 0U;
-    int8_t fileIndex = 0;
+    int8_t fileIndex = -1;
 
     /*
      * AWS IoT Jobs library:
@@ -659,6 +659,8 @@ static bool jobDocumentParser( char * message,
 
     if( jobDocLength != 0U )
     {
+        fileIndex = 0;
+
         do
         {
             /*
@@ -684,26 +686,25 @@ static OtaPalJobDocProcessingResult_t receivedJobDocumentHandler( OtaJobEventDat
 {
     bool parseJobDocument = false;
     bool handled = false;
-    const char * jobId;
-    const char ** jobIdptr = &jobId;
+    const char * jobId = NULL;
     size_t jobIdLength = 0U;
     OtaPalStatus_t palStatus;
     OtaPalJobDocProcessingResult_t xResult = OtaPalJobDocFileCreateFailed;
-
-    memset( &jobFields, 0, sizeof( jobFields ) );
 
     /*
      * AWS IoT Jobs library:
      * Extracting the job ID from the received OTA job document.
      */
-    jobIdLength = Jobs_GetJobId( ( char * ) jobDoc->jobData, jobDoc->jobDataLength, jobIdptr );
+    jobIdLength = Jobs_GetJobId( ( char * ) jobDoc->jobData,
+                                 jobDoc->jobDataLength,
+                                 &jobId );
 
-    if( jobIdLength )
+    if( ( jobIdLength > 0U ) && ( jobIdLength <= MAX_JOB_ID_LENGTH ) )
     {
-        if( strncmp( globalJobId, jobId, jobIdLength ) )
+        if( ( strlen( globalJobId ) != jobIdLength ) ||
+            ( memcmp( globalJobId, jobId, jobIdLength ) != 0 ) )
         {
             parseJobDocument = true;
-            strncpy( globalJobId, jobId, jobIdLength );
         }
         else
         {
@@ -713,6 +714,7 @@ static OtaPalJobDocProcessingResult_t receivedJobDocumentHandler( OtaJobEventDat
 
     if( parseJobDocument )
     {
+        memset( &jobFields, 0, sizeof( jobFields ) );
         handled = jobDocumentParser( ( char * ) jobDoc->jobData, jobDoc->jobDataLength, &jobFields );
 
         if( handled )
@@ -741,6 +743,13 @@ static OtaPalJobDocProcessingResult_t receivedJobDocumentHandler( OtaJobEventDat
             {
                 ESP_LOGE( TAG, "Failed to decode the image signature to DER format." );
             }
+        }
+
+        if( ( xResult == OtaPalJobDocFileCreated ) ||
+            ( xResult == OtaPalNewImageBooted ) )
+        {
+            memcpy( globalJobId, jobId, jobIdLength );
+            globalJobId[ jobIdLength ] = '\0';
         }
     }
 
