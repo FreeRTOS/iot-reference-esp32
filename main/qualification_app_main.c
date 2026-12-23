@@ -85,8 +85,8 @@ extern const uint8_t root_cert_auth_crt_end[] asm ( "_binary_root_cert_auth_crt_
 #define mqttexampleTRANSPORT_SEND_RECV_TIMEOUT_MS    ( 750 )
 
 #if ( MQTT_TEST_ENABLED == 1 ) || ( TRANSPORT_INTERFACE_TEST_ENABLED == 1 )
-static TransportInterface_t xTransport = { 0 };
-static NetworkContext_t xSecondNetworkContext = { 0 };
+    static TransportInterface_t xTransport = { 0 };
+    static NetworkContext_t xSecondNetworkContext = { 0 };
 #endif /* ( MQTT_TEST_ENABLED == 1 ) || ( TRANSPORT_INTERFACE_TEST_ENABLED == 1 ) */
 
 /**
@@ -221,7 +221,6 @@ static BaseType_t prvInitializeNetworkContext( char * pcServerName,
         }
 
         #if CONFIG_ESP_SECURE_CERT_DS_PERIPHERAL
-
             /* If the digital signature peripheral is being used, get the digital
              * signature peripheral context from esp_secure_crt_mgr and put into
              * network context. */
@@ -234,7 +233,6 @@ static BaseType_t prvInitializeNetworkContext( char * pcServerName,
                 xRet = pdFAIL;
             }
         #else /* if CONFIG_ESP_SECURE_CERT_DS_PERIPHERAL */
-
             /* If the DS peripheral is not being used, get the device private key from
              * esp_secure_crt_mgr and put into network context. */
 
@@ -307,7 +305,6 @@ static BaseType_t prvInitializeNetworkContext( char * pcServerName,
             }
 
             #if CONFIG_ESP_SECURE_CERT_DS_PERIPHERAL
-
                 /* If the digital signature peripheral is being used, get the digital
                  * signature peripheral context from esp_secure_crt_mgr and put into
                  * second network context. */
@@ -320,7 +317,6 @@ static BaseType_t prvInitializeNetworkContext( char * pcServerName,
                     xRet = pdFAIL;
                 }
             #else /* if CONFIG_ESP_SECURE_CERT_DS_PERIPHERAL */
-
                 /* If the DS peripheral is not being used, get the device private key from
                  * esp_secure_crt_mgr and put into second network context. */
 

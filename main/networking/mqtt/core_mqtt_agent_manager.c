@@ -365,7 +365,6 @@ static void prvIncomingPublishCallback( MQTTAgentContext_t * pMqttAgentContext,
                                                pxPublishInfo );
 
     #if CONFIG_GRI_ENABLE_OTA_DEMO
-
         /*
          * Check if the incoming publish is for OTA agent.
          */
